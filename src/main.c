@@ -194,7 +194,7 @@ static int write_base64_file(const char *path, const totp_blob *blob) {
   }
 
   old_umask = umask(077);
-  fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+  fd = open(path, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC | O_NOFOLLOW, 0600);
   umask(old_umask);
   if (fd < 0) {
     fprintf(stderr, "totppam: cannot write %s: %s\n", path, strerror(errno));

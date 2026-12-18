@@ -35,26 +35,27 @@ Scan the QR code with your authenticator app, then clear the screen. Do not expo
 
 ### Example SSH + PAM configuration
 
-Require pubkey + TOTP only for members of the `twofactor` group.
+Require pubkey + TOTP only for members of the `twofactor` group. The
+`pam_succeed_if` selectors use Linux-PAM's group membership checks. The first
+selector maps `auth_err` (the expected "not a member" result) to a one-line
+skip; other unlisted errors use `die`. See the NSS caveat below.
 
 `/etc/pam.d/sshd`:
 
 ```
-auth [success=1 default=ignore] pam_access.so accessfile=/etc/security/access-2fa.conf
-auth    required        /usr/local/lib64/security/pam_totp_tpm.so
-auth [success=1 default=ignore] pam_succeed_if.so user ingroup twofactor
+auth [success=ok auth_err=1 default=die] pam_succeed_if.so quiet user ingroup twofactor
+auth required /usr/local/lib64/security/pam_totp_tpm.so
+auth [success=1 auth_err=ignore default=die] pam_succeed_if.so quiet user ingroup twofactor
 auth substack system-remote-login
 account    include      system-remote-login
 password   include      system-remote-login
 session    include      system-remote-login
 ```
 
-`/etc/security/access-2fa.conf`:
-
-```
-+:ALL EXCEPT (twofactor):ALL
--:ALL:ALL
-```
+In this stack, `PAM_AUTH_ERR` (`auth_err`) is the expected "not a member"
+result. On the first selector, `auth_err=1` skips the next line (TOTP). On the
+second selector, `auth_err=ignore` lets non-members continue to the normal
+authentication stack. Other return codes use `default=die`.
 
 `sshd_config` (or a drop-in):
 
@@ -76,6 +77,18 @@ sudo systemctl reload sshd
 ```
 
 Keep a root session open while testing so you do not lock yourself out.
+
+### Limitations ### 
+
+The verifier accepts codes from the current and adjacent 30-second time steps.
+Replay state is not persisted, so a valid code may be accepted more than once
+During that acceptance window. 
+
+Linux-PAM's `pam_succeed_if` can report some group lookup failures as
+`PAM_AUTH_ERR`. If your NSS or group database can fail, require TOTP for all
+users or use a selector that distinguishes lookup errors from non-membership.
+If you are using LDAP for example, rely on a LDAP PAM module that supports
+something like the ignore_authinfo_unavail option to provide the right behavior.
 
 ### License ###
 
