@@ -43,9 +43,9 @@ skip; other unlisted errors use `die`. See the NSS caveat below.
 `/etc/pam.d/sshd`:
 
 ```
-auth [success=ok auth_err=1 default=die] pam_succeed_if.so quiet user ingroup twofactor
+auth [success=ok auth_err=1 ignore=ignore default=die] pam_succeed_if.so quiet user ingroup twofactor
 auth required /usr/local/lib64/security/pam_totp_tpm.so
-auth [success=1 auth_err=ignore default=die] pam_succeed_if.so quiet user ingroup twofactor
+auth [success=1 auth_err=ignore ignore=ignore default=die] pam_succeed_if.so quiet user ingroup twofactor
 auth substack system-remote-login
 account    include      system-remote-login
 password   include      system-remote-login
@@ -56,6 +56,13 @@ In this stack, `PAM_AUTH_ERR` (`auth_err`) is the expected "not a member"
 result. On the first selector, `auth_err=1` skips the next line (TOTP). On the
 second selector, `auth_err=ignore` lets non-members continue to the normal
 authentication stack. Other return codes use `default=die`.
+
+Both selectors need `ignore=ignore`: `pam_succeed_if` returns `PAM_IGNORE`
+from `pam_sm_setcred`, and sshd runs authenticate/setcred in separate
+processes, losing libpam's cached result. Unlisted, `PAM_IGNORE` hits the
+explicit `default=die` — `PAM: pam_setcred(): Permission denied` after a
+good code (see [linux-pam#583](https://github.com/linux-pam/linux-pam/issues/583)).
+Both lines need it; setcred dispatch starts at the first selector.
 
 `sshd_config` (or a drop-in):
 
